@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import ScreenFrame from "./ScreenFrame";
 import ResultScreen from "./ResultScreen";
 import { verifiedAbilities } from "@/lib/data";
@@ -44,14 +45,17 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   const [progress, setProgress] = useState(0); // 0..1, how much of the clip has played
   const [finished, setFinished] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userActivatedRef = useRef(false); // browsers only allow autoplay after a first tap
+  const resumeAudioRef = useRef(false); // was the audio playing when we paused?
+  const resumeNextRef = useRef(false); // was a "next round" timer pending when we paused?
 
   const correct = round.correct;
   const isCorrect = selected === correct.id;
-  const canAnswer = phase === "playing" || phase === "countdown";
+  const canAnswer = (phase === "playing" || phase === "countdown") && !paused;
 
   function clearTimer() {
     if (timerRef.current) {
@@ -113,14 +117,14 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
 
   // 3 -> 2 -> 1, then the answer is checked as "no answer"
   useEffect(() => {
-    if (phase !== "countdown") return;
+    if (phase !== "countdown" || paused) return;
     if (countdown <= 0) {
       resolveRound(null);
       return;
     }
     const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
     return () => clearTimeout(t);
-  }, [phase, countdown, resolveRound]);
+  }, [phase, countdown, paused, resolveRound]);
 
   // Beep on every number of the countdown (higher pitch on the last one)
   useEffect(() => {
@@ -131,7 +135,7 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
 
   function playSound() {
     const audio = audioRef.current;
-    if (!audio || phase !== "idle") return;
+    if (!audio || phase !== "idle" || paused) return;
     userActivatedRef.current = true;
     unlockAudio();
     audio.currentTime = 0;
@@ -181,7 +185,43 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     setProgress(0);
     setFinished(false);
     setAudioFailed(false);
+    setPaused(false);
+    resumeAudioRef.current = false;
+    resumeNextRef.current = false;
   }
+
+  function pauseGame() {
+    if (paused) return;
+    const audio = audioRef.current;
+    resumeAudioRef.current = !!audio && !audio.paused && !audio.ended;
+    audio?.pause();
+    // If a "next round" timer was running, stop it and remember to restart it
+    resumeNextRef.current = timerRef.current !== null;
+    clearTimer();
+    setPaused(true);
+  }
+
+  function resumeGame() {
+    if (!paused) return;
+    setPaused(false);
+    if (resumeAudioRef.current) audioRef.current?.play().catch(() => {});
+    if (resumeNextRef.current) {
+      timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+    }
+    resumeAudioRef.current = false;
+    resumeNextRef.current = false;
+  }
+
+  // Escape toggles pause
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (paused) resumeGame();
+      else pauseGame();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   function cardStyle(id: string) {
     if (phase !== "result") {
@@ -260,9 +300,22 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         <span className="rounded-full border border-amber-300/50 bg-amber-300/10 px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300">
           {difficultyLabel}
         </span>
-        <span className="text-xs font-bold uppercase tracking-widest text-white/50">
-          Round {index + 1} / {TOTAL_ROUNDS}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold uppercase tracking-widest text-white/50">
+            Round {index + 1} / {TOTAL_ROUNDS}
+          </span>
+          <button
+            type="button"
+            aria-label="Pause game"
+            onClick={pauseGame}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-white/70 transition hover:border-amber-300/50 hover:text-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true">
+              <rect x="0" y="0" width="4" height="14" rx="1" />
+              <rect x="8" y="0" width="4" height="14" rx="1" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       {/* Sound wave (play button) */}
@@ -354,6 +407,45 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
           }}
         />
       </div>
+
+      {/* Pause menu */}
+      {paused && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game paused"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#0d0a1c]/90 px-8 backdrop-blur-sm"
+        >
+          <p className="text-xs font-bold tracking-[0.25em] text-white/45">
+            ROUND {index + 1} / {TOTAL_ROUNDS} <span className="mx-2 text-white/25">/</span> SCORE {score}
+          </p>
+          <h2 className="text-4xl font-extrabold uppercase tracking-tight text-amber-300">
+            Paused
+          </h2>
+
+          <button
+            type="button"
+            autoFocus
+            onClick={resumeGame}
+            className="mt-6 w-full max-w-xs rounded-2xl bg-amber-300 py-4 text-center text-lg font-extrabold uppercase tracking-wide text-[#150f2b] transition hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Resume
+          </button>
+          <button
+            type="button"
+            onClick={restart}
+            className="w-full max-w-xs rounded-2xl border border-white/20 py-3.5 text-center text-sm font-bold text-white/70 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Restart
+          </button>
+          <Link
+            href="/"
+            className="w-full max-w-xs rounded-2xl border border-white/20 py-3.5 text-center text-sm font-bold text-white/70 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Main menu
+          </Link>
+        </div>
+      )}
     </ScreenFrame>
   );
 }

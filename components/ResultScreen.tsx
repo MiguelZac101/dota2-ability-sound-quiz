@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import ScreenFrame from "./ScreenFrame";
 
@@ -7,6 +9,8 @@ type ResultScreenProps = {
   // One boolean per round: true = correct, false = wrong
   rounds?: boolean[];
   difficulty?: string;
+  // If provided, "Play again" restarts in place instead of navigating
+  onPlayAgain?: () => void;
 };
 
 // Mock data, only for the layout
@@ -24,6 +28,7 @@ export default function ResultScreen({
   total = 10,
   rounds = MOCK_ROUNDS,
   difficulty = "normal",
+  onPlayAgain,
 }: ResultScreenProps) {
   const ratio = total > 0 ? score / total : 0;
 
@@ -82,12 +87,22 @@ export default function ResultScreen({
         </ul>
 
         {/* Actions */}
-        <Link
-          href={`/play?difficulty=${difficulty}`}
-          className="mt-10 rounded-2xl bg-amber-300 py-4 text-center text-lg font-extrabold uppercase tracking-wide text-[#150f2b] transition hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
-        >
-          Play again
-        </Link>
+        {onPlayAgain ? (
+          <button
+            type="button"
+            onClick={onPlayAgain}
+            className="mt-10 rounded-2xl bg-amber-300 py-4 text-center text-lg font-extrabold uppercase tracking-wide text-[#150f2b] transition hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Play again
+          </button>
+        ) : (
+          <Link
+            href={`/play?difficulty=${difficulty}`}
+            className="mt-10 rounded-2xl bg-amber-300 py-4 text-center text-lg font-extrabold uppercase tracking-wide text-[#150f2b] transition hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Play again
+          </Link>
+        )}
         <Link
           href="/"
           className="mt-3 rounded-2xl border border-white/20 py-3.5 text-center text-sm font-bold text-white/70 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ScreenFrame from "./ScreenFrame";
 import ResultScreen from "./ResultScreen";
 import { verifiedAbilities } from "@/lib/data";
@@ -9,7 +9,8 @@ import type { Round } from "@/lib/types";
 
 const POOL = verifiedAbilities;
 const TOTAL_ROUNDS = Math.min(ROUNDS_PER_GAME, POOL.length);
-const NEXT_ROUND_DELAY_MS = 1800;
+const COUNTDOWN_SECONDS = 3;
+const NEXT_ROUND_DELAY_MS = 1000;
 const LETTERS = ["A", "B", "C", "D"];
 
 // Sound wave bar heights (deterministic to avoid hydration errors)
@@ -18,6 +19,12 @@ const BARS = Array.from({ length: 48 }, (_, i) => {
   const wave = 0.55 + 0.45 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6));
   return Math.round(Math.max(6, 44 * decay * wave));
 });
+
+// idle      -> waiting for the first play (options locked)
+// playing   -> audio is playing (you can already answer)
+// countdown -> audio ended, 3-2-1 to answer
+// result    -> answer checked (or time ran out), waiting to go to the next round
+type Phase = "idle" | "playing" | "countdown" | "result";
 
 type GameScreenProps = {
   initialRound: Round;
@@ -31,57 +38,114 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   const [score, setScore] = useState(0);
   const [results, setResults] = useState<boolean[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [finished, setFinished] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const [progress, setProgress] = useState(0); // 0..1, how much of the clip has played
-  const [playing, setPlaying] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userActivatedRef = useRef(false); // browsers only allow autoplay after a first tap
 
-  // Clear the pending "next round" timer if the component unmounts
+  const correct = round.correct;
+  const isCorrect = selected === correct.id;
+  const canAnswer = phase === "playing" || phase === "countdown";
+
+  function clearTimer() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }
+
+  useEffect(() => clearTimer, []);
+
+  // After the first tap, try to autoplay each new round (falls back to tap if blocked)
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+    if (!userActivatedRef.current) return;
+    audioRef.current?.play().catch(() => {});
+  }, [round]);
 
-  const answered = selected !== null;
+  const goNext = useCallback(() => {
+    clearTimer();
+    if (index + 1 >= TOTAL_ROUNDS) {
+      setFinished(true);
+      return;
+    }
+    const next = createRound(POOL, usedIds, difficulty);
+    setUsedIds([...usedIds, next.correct.id]);
+    setRound(next);
+    setIndex(index + 1);
+    setSelected(null);
+    setPhase("idle");
+    setCountdown(COUNTDOWN_SECONDS);
+    setProgress(0);
+  }, [index, usedIds, difficulty]);
+
+  // Checks the answer (id = chosen option, or null if time ran out)
+  const resolveRound = useCallback(
+    (id: string | null) => {
+      const audio = audioRef.current;
+      audio?.pause();
+
+      const ok = id === round.correct.id;
+      setSelected(id);
+      setPhase("result");
+      setScore((s) => s + (ok ? 1 : 0));
+      setResults((r) => [...r, ok]);
+
+      if (ok && audio) {
+        // Correct: replay the sound; the next round starts when it ends (see handleEnded)
+        audio.currentTime = 0;
+        setProgress(0);
+        audio.play().catch(() => {
+          timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+        });
+      } else {
+        // Wrong or out of time: wait one second and move on
+        timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+      }
+    },
+    [round, goNext]
+  );
+
+  // 3 -> 2 -> 1, then the answer is checked as "no answer"
+  useEffect(() => {
+    if (phase !== "countdown") return;
+    if (countdown <= 0) {
+      resolveRound(null);
+      return;
+    }
+    const t = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [phase, countdown, resolveRound]);
 
   function playSound() {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || phase !== "idle") return;
+    userActivatedRef.current = true;
     audio.currentTime = 0;
     audio.play().catch((err) => console.warn("Audio play blocked or failed:", err));
   }
 
-  function handleAnswer(id: string) {
-    if (answered) return;
-    audioRef.current?.pause();
-
-    const ok = id === round.correct.id;
-    setSelected(id);
-    setScore((s) => s + (ok ? 1 : 0));
-    setResults((r) => [...r, ok]);
-
-    timerRef.current = setTimeout(() => {
-      if (index + 1 >= TOTAL_ROUNDS) {
-        setFinished(true);
-        return;
-      }
-      const next = createRound(POOL, usedIds, difficulty);
-      setUsedIds([...usedIds, next.correct.id]);
-      setRound(next);
-      setIndex(index + 1);
-      setSelected(null);
-      setProgress(0);
-      setPlaying(false);
-    }, NEXT_ROUND_DELAY_MS);
+  function handleEnded() {
+    setProgress(1);
+    if (phase === "playing") {
+      setCountdown(COUNTDOWN_SECONDS);
+      setPhase("countdown");
+    } else if (phase === "result" && isCorrect) {
+      // Replay finished: one second pause, then next round
+      timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+    }
   }
 
   // If a clip fails to load (e.g. the wiki removed it), swap it for another ability
   function handleAudioError() {
-    if (answered) return;
+    if (phase === "result") {
+      timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+      return;
+    }
     const stillAvailable = POOL.some((a) => !usedIds.includes(a.id));
     if (!stillAvailable) {
       setAudioFailed(true);
@@ -90,11 +154,12 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     const next = createRound(POOL, usedIds, difficulty);
     setUsedIds([...usedIds, next.correct.id]);
     setRound(next);
+    setPhase("idle");
     setProgress(0);
-    setPlaying(false);
   }
 
   function restart() {
+    clearTimer();
     const first = createRound(POOL, [], difficulty);
     setRound(first);
     setUsedIds([first.correct.id]);
@@ -102,17 +167,20 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     setScore(0);
     setResults([]);
     setSelected(null);
-    setFinished(false);
+    setPhase("idle");
+    setCountdown(COUNTDOWN_SECONDS);
     setProgress(0);
-    setPlaying(false);
+    setFinished(false);
     setAudioFailed(false);
   }
 
   function cardStyle(id: string) {
-    if (!answered) {
-      return "border-white/15 bg-white/[0.04] hover:border-amber-300/60 hover:bg-white/[0.08]";
+    if (phase !== "result") {
+      return canAnswer
+        ? "border-white/15 bg-white/[0.04] hover:border-amber-300/60 hover:bg-white/[0.08]"
+        : "border-white/15 bg-white/[0.04] opacity-70";
     }
-    if (id === round.correct.id) return "border-emerald-400 bg-emerald-400/10";
+    if (id === correct.id) return "border-emerald-400 bg-emerald-400/10";
     if (id === selected) return "border-red-400 bg-red-400/10";
     return "border-white/10 bg-white/[0.02] opacity-50";
   }
@@ -130,15 +198,19 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   }
 
   const difficultyLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
-  const correct = round.correct;
+  const waveFill =
+    phase === "result" && isCorrect ? "bg-emerald-300" : "bg-amber-300";
 
-  let message = playing ? "Listening..." : "Tap the wave to play";
+  // Bottom message (the 3-2-1 circle is rendered separately)
+  let message = "Tap the wave to play";
   let subMessage = "Which of the four?";
   if (audioFailed) {
     message = "Couldn't load the sound";
     subMessage = "Try again in a few minutes";
-  } else if (answered) {
-    message = selected === correct.id ? "Correct!" : "Wrong";
+  } else if (phase === "playing") {
+    message = "Listening...";
+  } else if (phase === "result") {
+    message = isCorrect ? "Correct!" : selected === null ? "Time's up" : "Wrong";
     subMessage = `${correct.hero} — ${correct.abilityName}`;
   }
 
@@ -150,12 +222,8 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         ref={audioRef}
         src={correct.audioUrl}
         preload="auto"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => {
-          setPlaying(false);
-          setProgress(1);
-        }}
+        onPlay={() => setPhase((p) => (p === "idle" ? "playing" : p))}
+        onEnded={handleEnded}
         onTimeUpdate={(e) => {
           const { currentTime, duration } = e.currentTarget;
           if (Number.isFinite(duration) && duration > 0) {
@@ -191,16 +259,21 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
       {/* Sound wave (play button) */}
       <button
         type="button"
-        aria-label={playing ? "Replay sound" : "Play sound"}
+        aria-label="Play sound"
+        disabled={phase !== "idle"}
         onClick={playSound}
-        className="mt-3 flex h-[76px] w-full items-center justify-between gap-[3px] rounded-2xl border border-white/15 bg-white/[0.04] px-4 transition hover:border-amber-300/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+        className={`mt-3 flex h-[76px] w-full items-center justify-between gap-[3px] rounded-2xl border bg-white/[0.04] px-4 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-default ${
+          phase === "idle"
+            ? "border-white/15 hover:border-amber-300/50"
+            : "border-white/15"
+        }`}
       >
         {BARS.map((h, i) => (
           <span
             key={i}
             style={{ height: h }}
             className={`w-[3px] shrink-0 rounded-full transition-colors ${
-              (i + 1) / BARS.length <= progress ? "bg-amber-300" : "bg-white/20"
+              (i + 1) / BARS.length <= progress ? waveFill : "bg-white/20"
             }`}
           />
         ))}
@@ -212,9 +285,9 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
           <button
             key={opt.id}
             type="button"
-            disabled={answered}
-            onClick={() => handleAnswer(opt.id)}
-            className={`relative flex flex-col items-center gap-3 rounded-2xl border px-3 pb-4 pt-5 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${cardStyle(
+            disabled={!canAnswer}
+            onClick={() => canAnswer && resolveRound(opt.id)}
+            className={`relative flex flex-col items-center gap-3 rounded-2xl border px-3 pb-4 pt-5 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-default ${cardStyle(
               opt.id
             )}`}
           >
@@ -237,19 +310,39 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         ))}
       </div>
 
-      {/* Bottom message */}
-      <div className="mt-9 text-center" aria-live="polite">
-        <p className="text-2xl font-extrabold uppercase tracking-wide text-amber-300">
-          {message}
-        </p>
-        <p className="mt-2 text-[15px] text-white/50">{subMessage}</p>
+      {/* Bottom area: countdown or message */}
+      <div
+        className="mt-8 flex min-h-[96px] flex-col items-center justify-center text-center"
+        aria-live="polite"
+      >
+        {phase === "countdown" ? (
+          <>
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-amber-300 bg-amber-300/10 text-2xl font-extrabold text-amber-300">
+              {countdown}
+            </div>
+            <p className="mt-3 text-[17px] font-semibold text-white">Your answer?</p>
+          </>
+        ) : (
+          <>
+            <p
+              className={`text-2xl font-extrabold uppercase tracking-wide ${
+                phase === "result" && isCorrect ? "text-emerald-300" : "text-amber-300"
+              }`}
+            >
+              {message}
+            </p>
+            <p className="mt-2 text-[15px] text-white/50">{subMessage}</p>
+          </>
+        )}
       </div>
 
       {/* Progress bar */}
-      <div className="mx-auto mt-8 h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
+      <div className="mx-auto mt-6 h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
         <div
           className="h-full rounded-full bg-amber-300 transition-all"
-          style={{ width: `${((index + (answered ? 1 : 0)) / TOTAL_ROUNDS) * 100}%` }}
+          style={{
+            width: `${((index + (phase === "result" ? 1 : 0)) / TOTAL_ROUNDS) * 100}%`,
+          }}
         />
       </div>
     </ScreenFrame>

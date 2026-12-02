@@ -5,6 +5,7 @@ import ScreenFrame from "./ScreenFrame";
 import ResultScreen from "./ResultScreen";
 import { verifiedAbilities } from "@/lib/data";
 import { createRound, ROUNDS_PER_GAME, type Difficulty } from "@/lib/game";
+import { playLastTick, playTick, unlockAudio } from "@/lib/sounds";
 import type { Round } from "@/lib/types";
 
 const POOL = verifiedAbilities;
@@ -121,10 +122,18 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     return () => clearTimeout(t);
   }, [phase, countdown, resolveRound]);
 
+  // Beep on every number of the countdown (higher pitch on the last one)
+  useEffect(() => {
+    if (phase !== "countdown" || countdown <= 0) return;
+    if (countdown === 1) playLastTick();
+    else playTick();
+  }, [phase, countdown]);
+
   function playSound() {
     const audio = audioRef.current;
     if (!audio || phase !== "idle") return;
     userActivatedRef.current = true;
+    unlockAudio();
     audio.currentTime = 0;
     audio.play().catch((err) => console.warn("Audio play blocked or failed:", err));
   }

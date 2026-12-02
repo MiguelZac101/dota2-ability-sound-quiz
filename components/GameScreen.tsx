@@ -7,6 +7,7 @@ import ResultScreen from "./ResultScreen";
 import { verifiedAbilities } from "@/lib/data";
 import { createRound, ROUNDS_PER_GAME, type Difficulty } from "@/lib/game";
 import { playLastTick, playTick, unlockAudio } from "@/lib/sounds";
+import { getWaveform } from "@/lib/waveform";
 import type { Round } from "@/lib/types";
 
 const POOL = verifiedAbilities;
@@ -15,11 +16,17 @@ const COUNTDOWN_SECONDS = 3;
 const NEXT_ROUND_DELAY_MS = 1000;
 const LETTERS = ["A", "B", "C", "D"];
 
-// Sound wave bar heights (deterministic to avoid hydration errors)
-const BARS = Array.from({ length: 48 }, (_, i) => {
+const BAR_COUNT = 48;
+const MAX_BAR_PX = 44;
+
+// Bar heights are values from 0 to 1.
+// Flat bars while the real waveform is loading:
+const LOADING_BARS = Array.from({ length: BAR_COUNT }, () => 0.1);
+// Generic waveform if the real one can't be read (deterministic, no hydration errors):
+const FALLBACK_BARS = Array.from({ length: BAR_COUNT }, (_, i) => {
   const decay = Math.max(0.25, 1 - i / 70);
   const wave = 0.55 + 0.45 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6));
-  return Math.round(Math.max(6, 44 * decay * wave));
+  return Math.max(6 / MAX_BAR_PX, decay * wave);
 });
 
 // idle      -> waiting for the first play (options locked)
@@ -46,6 +53,9 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   const [finished, setFinished] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  // Real shape of the current clip (bars: null means it could not be read)
+  const [wave, setWave] = useState<{ url: string; bars: number[] | null } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,6 +75,36 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   }
 
   useEffect(() => clearTimer, []);
+
+  // Update the wave progress on every frame while the audio plays
+  // (the audio "timeupdate" event only fires ~4 times per second, which looks laggy)
+  useEffect(() => {
+    if (!audioPlaying) return;
+    let frame = 0;
+    const tick = () => {
+      const audio = audioRef.current;
+      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+        setProgress(Math.min(1, audio.currentTime / audio.duration));
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [audioPlaying]);
+
+  // Read the real shape of the audio so the wave matches what plays
+  useEffect(() => {
+    const url = round.correct.audioUrl;
+    const controller = new AbortController();
+    getWaveform(url, BAR_COUNT, controller.signal)
+      .then((bars) => setWave({ url, bars }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.warn("Could not read waveform, using the generic one:", err);
+        setWave({ url, bars: null });
+      });
+    return () => controller.abort();
+  }, [round.correct.audioUrl]);
 
   // After the first tap, try to autoplay each new round (falls back to tap if blocked)
   useEffect(() => {
@@ -249,6 +289,8 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   const difficultyLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
   const waveFill =
     phase === "result" && isCorrect ? "bg-emerald-300" : "bg-amber-300";
+  const bars =
+    wave?.url === correct.audioUrl ? (wave.bars ?? FALLBACK_BARS) : LOADING_BARS;
 
   // Bottom message (the 3-2-1 circle is rendered separately)
   let message = "Tap the wave to play";
@@ -271,13 +313,14 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         ref={audioRef}
         src={correct.audioUrl}
         preload="auto"
-        onPlay={() => setPhase((p) => (p === "idle" ? "playing" : p))}
-        onEnded={handleEnded}
-        onTimeUpdate={(e) => {
-          const { currentTime, duration } = e.currentTarget;
-          if (Number.isFinite(duration) && duration > 0) {
-            setProgress(currentTime / duration);
-          }
+        onPlay={() => {
+          setAudioPlaying(true);
+          setPhase((p) => (p === "idle" ? "playing" : p));
+        }}
+        onPause={() => setAudioPlaying(false)}
+        onEnded={() => {
+          setAudioPlaying(false);
+          handleEnded();
         }}
         onError={handleAudioError}
       />
@@ -330,12 +373,12 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
             : "border-white/15"
         }`}
       >
-        {BARS.map((h, i) => (
+        {bars.map((v, i) => (
           <span
             key={i}
-            style={{ height: h }}
-            className={`w-[3px] shrink-0 rounded-full transition-colors ${
-              (i + 1) / BARS.length <= progress ? waveFill : "bg-white/20"
+            style={{ height: Math.max(4, Math.round(v * MAX_BAR_PX)) }}
+            className={`w-[3px] shrink-0 rounded-full transition-[height] duration-300 ${
+              (i + 1) / bars.length <= progress ? waveFill : "bg-white/20"
             }`}
           />
         ))}

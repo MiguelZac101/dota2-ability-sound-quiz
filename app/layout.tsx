@@ -35,21 +35,14 @@ export const metadata: Metadata = {
     url: "https://dota2-ability-sound-quiz.vercel.app",
     siteName: "Dota 2 Ability Sound Quiz",
     type: "website",
-    images: [
-      {
-        url: "/screenshots/juego.png", // O cámbialo a "/screenshots/juego.png" si prefieres mostrar la onda
-        width: 1200,
-        height: 630,
-        alt: "Dota 2 Ability Sound Quiz preview",
-      },
-    ],
+    
   },
   twitter: {
     card: "summary_large_image",
     title: "Dota 2: Guess the Ability by Sound",
     description:
       "Can you recognize Dota 2 hero abilities from a 0.3s sound clip? Play the 10-round audio quiz!",
-    images: ["/screenshots/juego.png"],
+    
   },
 };
 

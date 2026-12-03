@@ -468,7 +468,9 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
             key={i}
             className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
               i < results.length
-                ? "bg-amber-300"
+                ? results[i]
+                  ? "bg-emerald-400"
+                  : "bg-red-400"
                 : i === index
                   ? "bg-amber-300/40"
                   : "bg-white/10"

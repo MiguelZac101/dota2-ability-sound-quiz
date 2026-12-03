@@ -14,7 +14,13 @@ const POOL = verifiedAbilities;
 const TOTAL_ROUNDS = Math.min(ROUNDS_PER_GAME, POOL.length);
 const COUNTDOWN_SECONDS = 3;
 const NEXT_ROUND_DELAY_MS = 1000;
-const MAX_PLAY_SECONDS = 3;
+
+const PLAY_SECONDS_BY_DIFFICULTY: Record<Difficulty, number> = {
+  easy: 1,
+  normal: 0.7,
+  hard: 0.3,
+};
+
 const LETTERS = ["A", "B", "C", "D"];
 
 const BAR_COUNT = 48;
@@ -68,6 +74,8 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   const isCorrect = selected === correct.id;
   const canAnswer = (phase === "playing" || phase === "countdown") && !paused;
 
+  const maxPlaySeconds = PLAY_SECONDS_BY_DIFFICULTY[difficulty];
+
   function clearTimer() {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -104,14 +112,14 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     }
   }, [phase, isCorrect, goNext]);
 
-  // Update the wave progress on every frame while the audio plays (capped at MAX_PLAY_SECONDS)
+  // Update the wave progress on every frame while the audio plays (capped at maxPlaySeconds)
   useEffect(() => {
     if (!audioPlaying) return;
     let frame = 0;
     const tick = () => {
       const audio = audioRef.current;
       if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-        const maxDuration = Math.min(audio.duration, MAX_PLAY_SECONDS);
+        const maxDuration = Math.min(audio.duration, maxPlaySeconds);
         setProgress(Math.min(1, audio.currentTime / maxDuration));
 
         if (audio.currentTime >= maxDuration) {
@@ -124,13 +132,13 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [audioPlaying, finishClip]);
+  }, [audioPlaying, finishClip,maxPlaySeconds]);
 
-  // Read the real shape of the first MAX_PLAY_SECONDS of the audio
+  // Read the real shape of the first maxPlaySeconds of the audio
   useEffect(() => {
     const url = round.correct.audioUrl;
     const controller = new AbortController();
-    getWaveform(url, BAR_COUNT, controller.signal, MAX_PLAY_SECONDS)
+    getWaveform(url, BAR_COUNT, controller.signal, maxPlaySeconds)
       .then((bars) => setWave({ url, bars }))
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -138,7 +146,7 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         setWave({ url, bars: null });
       });
     return () => controller.abort();
-  }, [round.correct.audioUrl]);
+  }, [round.correct.audioUrl,maxPlaySeconds]);
 
   // After the first tap, try to autoplay each new round (falls back to tap if blocked)
   useEffect(() => {

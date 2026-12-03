@@ -100,6 +100,7 @@ En cada partida deberás superar **10 rondas** escuchando el efecto de sonido de
 
 ## 💡 Inspiración
 
+
 La idea de este proyecto nació a partir del video *"Угадай скилл по звуку"* (Adivina la habilidad por el sonido) publicado en TikTok por **DotaMoments ([@aibabyk](https://www.tiktok.com/@aibabyk))**. 
 
 Puedes ver el video original aquí: [Ver TikTok de inspiración](https://www.tiktok.com/@aibabyk/video/7712097064791969044)
@@ -109,7 +110,9 @@ Puedes ver el video original aquí: [Ver TikTok de inspiración](https://www.tik
 Desarrollado por **Miguel Zack**
 
 * 🌐 **Portafolio:** [miguelzack.vercel.app](https://miguelzack.vercel.app/)
+
 * 🐙 **GitHub:** [@MiguelZac101](https://github.com/MiguelZac101)
+
 
 ## ⚖️ Aviso Legal
 

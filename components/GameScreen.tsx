@@ -454,14 +454,27 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
         )}
       </div>
 
-      {/* Progress bar */}
-      <div className="mx-auto mt-6 h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full bg-amber-300 transition-all"
-          style={{
-            width: `${((index + (phase === "result" ? 1 : 0)) / TOTAL_ROUNDS) * 100}%`,
-          }}
-        />
+      {/* Round progress: one segment per round, filled as you answer */}
+      <div
+        role="progressbar"
+        aria-label="Round progress"
+        aria-valuemin={0}
+        aria-valuemax={TOTAL_ROUNDS}
+        aria-valuenow={results.length}
+        className="mx-auto mt-6 flex w-3/4 gap-1.5"
+      >
+        {Array.from({ length: TOTAL_ROUNDS }, (_, i) => (
+          <span
+            key={i}
+            className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+              i < results.length
+                ? "bg-amber-300"
+                : i === index
+                  ? "bg-amber-300/40"
+                  : "bg-white/10"
+            }`}
+          />
+        ))}
       </div>
 
       {/* Pause menu */}

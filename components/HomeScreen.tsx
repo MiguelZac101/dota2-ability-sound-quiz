@@ -7,9 +7,9 @@ import ScreenFrame from "./ScreenFrame";
 type Difficulty = "easy" | "normal" | "hard";
 
 const DIFFICULTIES: { id: Difficulty; label: string; description: string }[] = [
-  { id: "easy", label: "Easy", description: "Popular heroes and abilities" },
-  { id: "normal", label: "Normal", description: "All heroes" },
-  { id: "hard", label: "Hard", description: "Includes lesser-known abilities" },
+  { id: "easy", label: "Easy", description: "Popular heroes • 1.0s audio" },
+  { id: "normal", label: "Normal", description: "All heroes • 0.7s audio" },
+  { id: "hard", label: "Hard", description: "Lesser-known abilities • 0.3s audio" },
 ];
 
 export default function HomeScreen() {
@@ -75,11 +75,34 @@ export default function HomeScreen() {
         </Link>
       </div>
 
-      <p className="text-center text-xs leading-relaxed text-white/35">
-        Fan project, not affiliated with Valve.
-        <br />
-        Dota 2 is a trademark of Valve Corporation.
-      </p>
+      <footer className="text-center text-xs leading-relaxed text-white/35">
+        <p className="mb-1.5 text-white/50">
+          Built by{" "}
+          <a
+            href="https://miguelzack.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-amber-300/80 underline-offset-4 transition hover:text-amber-300 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            Miguel Zack
+          </a>
+          {" • "}
+          Inspired by{" "}
+          <a
+            href="https://www.tiktok.com/@aibabyk/video/7712097064791969044"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-white/60 underline-offset-4 transition hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            @aibabyk
+          </a>
+        </p>
+        <p>
+          Fan project, not affiliated with Valve.
+          <br />
+          Dota 2 is a trademark of Valve Corporation.
+        </p>
+      </footer>
     </ScreenFrame>
   );
 }

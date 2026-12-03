@@ -1,36 +1,116 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🛡️ Dota 2 Ability Sound Quiz
 
-## Getting Started
+Un juego web interactivo de trivia auditiva basado en los efectos de sonido de las habilidades de los héroes de **Dota 2**, desarrollado con **Next.js 16**, **React 19** y **TypeScript**.
 
-First, run the development server:
+En cada partida deberás superar **10 rondas** escuchando el efecto de sonido de una habilidad, analizando su forma de onda en tiempo real y eligiendo la respuesta correcta entre **4 opciones disponibles**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+🔗 **Demo en vivo:** [dota2-ability-sound-quiz.vercel.app](https://dota2-ability-sound-quiz.vercel.app/)
+
+## 🎮 ¿Cómo se juega?
+
+* **Catálogo actual de 20 habilidades:** Selección curada de sonidos icónicos pertenecientes a 20 héroes diferentes de Dota 2.
+* **10 rondas por partida:** En cada ronda se elige una habilidad aleatoria (sin repetir dentro de la misma partida) y se reproduce su efecto de sonido.
+* **4 opciones múltiples:** Selecciona a qué habilidad pertenece el sonido antes de que termine el tiempo.
+* **3 niveles de dificultad:** Cuanto mayor sea la dificultad, más corto será el fragmento de audio reproducido (y su forma de onda):
+  * 🟢 **Easy:** `1.0 segundo` (héroes y habilidades populares)
+  * 🟡 **Normal:** `0.7 segundos` (todos los héroes del catálogo)
+  * 🔴 **Hard:** `0.3 segundos` (incluye habilidades menos comunes)
+
+## 📸 Vistas del juego
+
+| Inicio | Juego |
+| :---: | :---: |
+| ![Vista de Inicio](./public/screenshots/inicio.png) | ![Vista de Juego](./public/screenshots/juego.png) |
+| *Selección de dificultad* | *Reproducción de onda y 4 opciones* |
+
+| Pausa | Resultados |
+| :---: | :---: |
+| ![Vista de Pausa](./public/screenshots/pausa.png) | ![Vista de Resultados](./public/screenshots/resultados.png) |
+| *Menú de pausa durante la partida* | *Puntuación final de las 10 rondas* |
+
+
+## ✨ Características técnicas
+
+* **Visualización de onda en tiempo real (Waveform):** Decodifica el archivo de audio mediante `OfflineAudioContext` para renderizar las barras de intensidad reales ajustadas a la duración de la dificultad y sincronizadas a 60 FPS con `requestAnimationFrame`.
+* **Conteo regresivo con feedback sonoro:** Temporizador de respuesta con alertas generadas mediante Web Audio API (`sounds.ts`).
+* **Tolerancia a fallos de red:** Si un clip de audio externo falla al cargar, el sistema lo reemplaza automáticamente por otra habilidad disponible sin interrumpir la partida.
+
+## 🛠️ Stack Tecnológico
+
+* **Framework:** [Next.js 16](https://nextjs.org) (App Router)
+* **Librería UI:** [React 19](https://react.dev)
+* **Lenguaje:** [TypeScript 5](https://typescriptlang.org)
+* **Estilos:** [Tailwind CSS v4](https://tailwindcss.com)
+* **Audio:** HTML5 `<audio>` + Web Audio API (`OfflineAudioContext`)
+
+## 📁 Estructura del proyecto
+
+```text
+├── app/
+│   ├── play/
+│   │   └── page.tsx          # Vista principal de la partida
+│   ├── result/
+│   │   └── page.tsx          # Vista de resultados finales
+│   ├── globals.css           # Configuración de estilos y Tailwind CSS
+│   ├── layout.tsx            # Layout raíz de la aplicación
+│   └── page.tsx              # Pantalla de inicio y selector de dificultad
+├── components/
+│   ├── GameScreen.tsx        # Lógica de las 10 rondas, reproductor y temporizador
+│   ├── HomeScreen.tsx        # Interfaz inicial y selección de dificultad
+│   ├── ResultScreen.tsx      # Resumen de puntuación y aciertos
+│   └── ScreenFrame.tsx       # Contenedor visual común para las pantallas
+├── lib/
+│   ├── data.ts               # Catálogo de 20 habilidades de héroes de Dota 2 y sus audios
+│   ├── game.ts               # Generación de rondas, 4 opciones y niveles de dificultad
+│   ├── sounds.ts             # Efectos de sonido de interfaz (ticks del contador)
+│   ├── types.ts              # Definiciones de tipos TypeScript
+│   └── waveform.ts           # Análisis de muestras de audio para generar la onda
+├── public/                   # Recursos estáticos y capturas de pantalla
+├── next.config.ts            # Configuración de Next.js
+├── package.json              # Dependencias y scripts
+└── tsconfig.json             # Configuración de TypeScript
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 🚀 Instalación y uso local
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Clona el repositorio:**
+   ```bash
+   git clone https://github.com
+   cd dota2-ability-sound-quiz
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+2. **Instala las dependencias:**
+   ```bash
+   npm install
+   ```
 
-## Learn More
+3. **Inicia el servidor de desarrollo:**
+   ```bash
+   npm run dev
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+4. Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 📜 Scripts disponibles
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+* `npm run dev` — Inicia el servidor de desarrollo local.
+* `npm run build` — Genera la compilación optimizada para producción.
+* `npm run start` — Inicia el servidor en modo producción.
+* `npm run lint` — Ejecuta ESLint para revisar la calidad del código.
 
-## Deploy on Vercel
+## 💡 Inspiración
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+La idea de este proyecto nació a partir del video *"Угадай скилл по звуку"* (Adivina la habilidad por el sonido) publicado en TikTok por **DotaMoments ([@aibabyk](https://tiktok.com))**. 
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Puedes ver el video original aquí: [Ver TikTok de inspiración](https://tiktok.com/video/7712097064791969044)
+
+## 👨‍💻 Autor
+
+Desarrollado por **Miguel Zack**
+
+* 🌐 **Portafolio:** [miguelzack.vercel.app](https://miguelzack.vercel.app/)
+* 🐙 **GitHub:** [@MiguelZac101](https://github.com)
+
+## ⚖️ Aviso Legal
+
+Dota 2 y todos los sonidos, nombres y recursos relacionados son marcas registradas de **Valve Corporation**. Este proyecto es una aplicación hecha por fans sin fines de lucro.

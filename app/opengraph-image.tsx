@@ -1,10 +1,17 @@
 import { ImageResponse } from "next/og";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 export const alt = "Dota 2: Guess the Ability by Sound";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function Image() {
+export default async function Image() {
+  const imageData = await readFile(
+    join(process.cwd(), "public/screenshots/juego.png")
+  );
+  const imageBase64 = `data:image/png;base64,${imageData.toString("base64")}`;
+
   return new ImageResponse(
     (
       <div
@@ -15,13 +22,19 @@ export default function Image() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "60px 80px",
+          padding: "55px 85px",
           fontFamily: "sans-serif",
           color: "white",
         }}
       >
-        {/* Columna izquierda: Título y llamado a la acción */}
-        <div style={{ display: "flex", flexDirection: "column", maxWidth: "620px" }}>
+        {/* Left column: Title and rules */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            width: "640px",
+          }}
+        >
           <span
             style={{
               fontSize: 22,
@@ -36,7 +49,7 @@ export default function Image() {
 
           <div
             style={{
-              fontSize: 74,
+              fontSize: 76,
               fontWeight: 900,
               lineHeight: 1.05,
               textTransform: "uppercase",
@@ -61,22 +74,25 @@ export default function Image() {
           </p>
         </div>
 
-        {/* Columna derecha: Tu captura móvil encajada dentro de un marco de teléfono */}
+        {/* Right column: Phone frame with explicit dimensions */}
         <div
           style={{
             display: "flex",
-            borderRadius: 36,
-            border: "6px solid rgba(252, 211, 77, 0.4)",
-            overflow: "hidden",
-            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.7)",
+            width: 292,
             height: 520,
+            borderRadius: 32,
+            border: "5px solid rgba(252, 211, 77, 0.45)",
+            overflow: "hidden",
+            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.75)",
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="https://dota2-ability-sound-quiz.vercel.app/screenshots/juego.png"
+            src={imageBase64}
             alt="Gameplay preview"
-            style={{ height: "100%", width: "auto", objectFit: "cover" }}
+            width={292}
+            height={520}
+            style={{ width: 292, height: 520, objectFit: "cover" }}
           />
         </div>
       </div>

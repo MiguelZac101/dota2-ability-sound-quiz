@@ -14,6 +14,7 @@ const POOL = verifiedAbilities;
 const TOTAL_ROUNDS = Math.min(ROUNDS_PER_GAME, POOL.length);
 const COUNTDOWN_SECONDS = 3;
 const NEXT_ROUND_DELAY_MS = 1000;
+const MAX_PLAY_SECONDS = 3;
 const LETTERS = ["A", "B", "C", "D"];
 
 const BAR_COUNT = 48;
@@ -76,42 +77,6 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
 
   useEffect(() => clearTimer, []);
 
-  // Update the wave progress on every frame while the audio plays
-  // (the audio "timeupdate" event only fires ~4 times per second, which looks laggy)
-  useEffect(() => {
-    if (!audioPlaying) return;
-    let frame = 0;
-    const tick = () => {
-      const audio = audioRef.current;
-      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
-        setProgress(Math.min(1, audio.currentTime / audio.duration));
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [audioPlaying]);
-
-  // Read the real shape of the audio so the wave matches what plays
-  useEffect(() => {
-    const url = round.correct.audioUrl;
-    const controller = new AbortController();
-    getWaveform(url, BAR_COUNT, controller.signal)
-      .then((bars) => setWave({ url, bars }))
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        console.warn("Could not read waveform, using the generic one:", err);
-        setWave({ url, bars: null });
-      });
-    return () => controller.abort();
-  }, [round.correct.audioUrl]);
-
-  // After the first tap, try to autoplay each new round (falls back to tap if blocked)
-  useEffect(() => {
-    if (!userActivatedRef.current) return;
-    audioRef.current?.play().catch(() => {});
-  }, [round]);
-
   const goNext = useCallback(() => {
     clearTimer();
     if (index + 1 >= TOTAL_ROUNDS) {
@@ -128,6 +93,59 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     setProgress(0);
   }, [index, usedIds, difficulty]);
 
+  const finishClip = useCallback(() => {
+    setProgress(1);
+    if (phase === "playing") {
+      setCountdown(COUNTDOWN_SECONDS);
+      setPhase("countdown");
+    } else if (phase === "result" && isCorrect) {
+      // Replay finished: one second pause, then next round
+      timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
+    }
+  }, [phase, isCorrect, goNext]);
+
+  // Update the wave progress on every frame while the audio plays (capped at MAX_PLAY_SECONDS)
+  useEffect(() => {
+    if (!audioPlaying) return;
+    let frame = 0;
+    const tick = () => {
+      const audio = audioRef.current;
+      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+        const maxDuration = Math.min(audio.duration, MAX_PLAY_SECONDS);
+        setProgress(Math.min(1, audio.currentTime / maxDuration));
+
+        if (audio.currentTime >= maxDuration) {
+          audio.pause();
+          finishClip();
+          return;
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [audioPlaying, finishClip]);
+
+  // Read the real shape of the first MAX_PLAY_SECONDS of the audio
+  useEffect(() => {
+    const url = round.correct.audioUrl;
+    const controller = new AbortController();
+    getWaveform(url, BAR_COUNT, controller.signal, MAX_PLAY_SECONDS)
+      .then((bars) => setWave({ url, bars }))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.warn("Could not read waveform, using the generic one:", err);
+        setWave({ url, bars: null });
+      });
+    return () => controller.abort();
+  }, [round.correct.audioUrl]);
+
+  // After the first tap, try to autoplay each new round (falls back to tap if blocked)
+  useEffect(() => {
+    if (!userActivatedRef.current) return;
+    audioRef.current?.play().catch(() => {});
+  }, [round]);
+
   // Checks the answer (id = chosen option, or null if time ran out)
   const resolveRound = useCallback(
     (id: string | null) => {
@@ -141,7 +159,7 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
       setResults((r) => [...r, ok]);
 
       if (ok && audio) {
-        // Correct: replay the sound; the next round starts when it ends (see handleEnded)
+        // Correct: replay the sound; the next round starts when it ends (see finishClip)
         audio.currentTime = 0;
         setProgress(0);
         audio.play().catch(() => {
@@ -183,14 +201,7 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   }
 
   function handleEnded() {
-    setProgress(1);
-    if (phase === "playing") {
-      setCountdown(COUNTDOWN_SECONDS);
-      setPhase("countdown");
-    } else if (phase === "result" && isCorrect) {
-      // Replay finished: one second pause, then next round
-      timerRef.current = setTimeout(goNext, NEXT_ROUND_DELAY_MS);
-    }
+    finishClip();
   }
 
   // If a clip fails to load (e.g. the wiki removed it), swap it for another ability
@@ -312,6 +323,9 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
     message = isCorrect ? "Correct!" : selected === null ? "Time's up" : "Wrong";
     subMessage = `${correct.hero} — ${correct.abilityName}`;
   }
+
+  
+
 
   return (
     <ScreenFrame>

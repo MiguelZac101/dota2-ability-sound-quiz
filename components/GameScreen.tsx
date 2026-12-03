@@ -266,12 +266,20 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
   function cardStyle(id: string) {
     if (phase !== "result") {
       return canAnswer
-        ? "border-white/15 bg-white/[0.04] hover:border-amber-300/60 hover:bg-white/[0.08]"
-        : "border-white/15 bg-white/[0.04] opacity-70";
+        ? "border-white/15 hover:border-amber-300/70 hover:ring-2 hover:ring-amber-300/40"
+        : "border-white/15 opacity-70";
     }
-    if (id === correct.id) return "border-emerald-400 bg-emerald-400/10";
-    if (id === selected) return "border-red-400 bg-red-400/10";
-    return "border-white/10 bg-white/[0.02] opacity-50";
+    if (id === correct.id) return "border-emerald-400 ring-2 ring-emerald-400/60";
+    if (id === selected) return "border-red-400 ring-2 ring-red-400/60";
+    return "border-white/10 opacity-50";
+  }
+
+  // Color wash over the image once the answer is checked
+  function cardTint(id: string) {
+    if (phase !== "result") return "";
+    if (id === correct.id) return "bg-emerald-400/20";
+    if (id === selected) return "bg-red-400/25";
+    return "";
   }
 
   if (finished) {
@@ -392,23 +400,28 @@ export default function GameScreen({ initialRound, difficulty }: GameScreenProps
             type="button"
             disabled={!canAnswer}
             onClick={() => canAnswer && resolveRound(opt.id)}
-            className={`relative flex flex-col items-center gap-3 rounded-2xl border px-3 pb-4 pt-5 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-default ${cardStyle(
+            className={`relative aspect-square overflow-hidden rounded-2xl border bg-[#0d0a1c] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-default md:aspect-square ${cardStyle(
               opt.id
             )}`}
           >
-            <span className="absolute left-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-white/20 bg-[#0d0a1c] text-[11px] font-extrabold text-amber-300">
-              {LETTERS[i]}
-            </span>
-
             {/* Plain <img> for now; switch to next/image once the icon domain is confirmed */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={opt.iconUrl}
               alt=""
-              className="aspect-square w-[62%] max-w-[120px] rounded-lg border border-white/20 bg-white/10 object-cover shadow-lg"
+              className="absolute inset-0 h-full w-full object-cover"
             />
 
-            <span className="text-center text-[15px] font-bold leading-tight">
+            {/* Color wash after answering */}
+            <span className={`absolute inset-0 transition-colors ${cardTint(opt.id)}`} />
+
+            {/* Letter badge */}
+            <span className="absolute left-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-white/20 bg-[#0d0a1c]/90 text-[11px] font-extrabold text-amber-300">
+              {LETTERS[i]}
+            </span>
+
+            {/* Ability name over a dark gradient so it stays readable on any image */}
+            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pb-3 pt-10 text-center text-[15px] font-bold leading-tight">
               {opt.abilityName}
             </span>
           </button>

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0d0a1c;
+  --background: #090614;
   --foreground: #ededed;
 }
 
@@ -12,9 +12,17 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  min-height: 100%;
+  background-color: #090614;
+}
+
 body {
   min-height: 100dvh;
-  background: radial-gradient(circle at 50% 0%, #241947 0%, #120d24 45%, #090614 100%);
+  background-color: #090614;
+  background-image: radial-gradient(circle at 50% 0%, #241947 0%, #120d24 45%, #090614 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
